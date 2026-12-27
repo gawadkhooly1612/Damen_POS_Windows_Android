@@ -43,7 +43,6 @@
   });
 
   const toJsonSafe = (value) => {
-    const seen = new WeakSet();
     return JSON.stringify(value, (_key, item) => {
       if (typeof item === "bigint") return { __damen_type: "BigInt", value: item.toString() };
       if (item instanceof Date) return { __damen_type: "Date", value: item.toISOString() };
@@ -58,10 +57,6 @@
       }
       if (typeof Blob !== "undefined" && item instanceof Blob) {
         return { __damen_type: "Blob", mime: item.type, size: item.size, note: "Blob bytes are not embedded by this exporter." };
-      }
-      if (item && typeof item === "object") {
-        if (seen.has(item)) return { __damen_type: "CircularReference" };
-        seen.add(item);
       }
       return item;
     }, 2);
@@ -100,10 +95,11 @@
       local_storage: localStorageData
     };
 
-    const canonical = toJsonSafe(payload);
+    const safePayload = JSON.parse(toJsonSafe(payload));
+    const canonical = JSON.stringify(safePayload);
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
     const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-    const output = JSON.stringify({ ...payload, integrity: { algorithm: "SHA-256", payload_sha256: sha256 } }, null, 2);
+    const output = JSON.stringify({ ...safePayload, integrity: { algorithm: "SHA-256", payload_sha256: sha256 } }, null, 2);
     const blob = new Blob([output], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
